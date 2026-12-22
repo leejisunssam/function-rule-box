@@ -7,7 +7,7 @@
 <meta name="description" content="함수 규칙을 한글과 공학 계산기 수식으로 입력하면 입력값 x를 넣어 결과를 계산하고, 결과가 1개면 함수 O, 2개 이상이거나 없거나 무수히 많으면 함수 X로 알려 주는 중학교 수학 교구">
 <meta name="theme-color" content="#ecfdf5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle'%3E%F0%9F%A7%AE%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=4.1">
+<link rel="stylesheet" href="style.css?v=5.0">
 </head>
 <body>
 <div class="bg-deco" aria-hidden="true"></div>
@@ -37,8 +37,9 @@
         <button class="chip" type="button" data-x="5">5</button>
         <button class="chip" type="button" data-x="9">9</button>
         <button class="chip" type="button" data-x="30">30</button>
+        <button class="chip chip-x" type="button" data-x="x" aria-label="문자 x">x</button>
       </div>
-      <p class="io-hint">분수 <code>1/2</code> · <code>파이</code> · <code>e</code> · 음수 OK</p>
+      <p class="io-hint">분수 <code>1/2</code> · 소수 · 음수 · 문자 <code>x</code> OK</p>
     </div>
 
     <!-- 가운데: 함수 판정 배지 + 양쪽 깔때기 달린 함수 박스 -->
@@ -49,11 +50,16 @@
           <div class="badge-ask-title" id="badgeAskTitle">함수가 맞을까?</div>
           <button class="badge-check-btn" id="badgeCheckBtn" type="button">확인</button>
         </div>
-        <!-- 확인을 누른 공개 상태 (또는 규칙/입력값 오류 안내) -->
+        <!-- 확인을 누른 공개 상태 (함수 O / 함수 X + 이유) -->
         <div class="badge-reveal" id="badgeReveal" hidden>
           <div class="badge-label" id="badgeLabel"></div>
           <div class="badge-reason" id="badgeReason" hidden></div>
           <button class="badge-hide-btn" id="badgeHideBtn" type="button" hidden>다시 가리기</button>
+        </div>
+        <!-- 입력 불가 경고 (규칙에 넣을 수 없는 숫자·문자 x) — 함수 O/X 대신 빨간 경고 -->
+        <div class="badge-beep" id="badgeBeep" hidden>
+          <div class="badge-beep-title" id="badgeBeepTitle">삐빅 숫자를 넣을 수 없습니다!</div>
+          <div class="badge-beep-reason" id="badgeBeepReason"></div>
         </div>
       </div>
 
@@ -99,25 +105,21 @@
             <div class="fn-box-top">
               <span class="fn-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="none" stroke="#0f766e" stroke-width="2"/><circle cx="12" cy="12" r="1.5" fill="#0f766e"/><path d="M12 2.6v2.9M12 18.5v2.9M2.6 12h2.9M18.5 12h2.9M5.4 5.4l2 2M16.6 16.6l2 2M18.6 5.4l-2 2M7.4 16.6l-2 2" fill="none" stroke="#0f766e" stroke-width="2.2" stroke-linecap="round"/></svg></span>
               <span class="fn-title">규칙 입력</span>
-              <div class="angle-toggle" role="group" aria-label="삼각함수 각도 단위">
-                <button type="button" class="angle-btn is-active" data-angle="deg" aria-pressed="true">도(°)</button>
-                <button type="button" class="angle-btn" data-angle="rad" aria-pressed="false">라디안</button>
-              </div>
             </div>
 
             <label class="sr-only" for="ruleInput">함수 규칙</label>
-            <input id="ruleInput" class="rule-input" type="text" value="제곱하기" placeholder="예: 제곱하기, 루트 씌우기, 두 배 해서 1 더하기" autocomplete="off" spellcheck="false">
+            <input id="ruleInput" class="rule-input" type="text" value="제곱하기" placeholder="예: 제곱하기, 절댓값, 두 배 해서 1 더하기" autocomplete="off" spellcheck="false">
 
             <div class="preview-line">해석된 수식: <b id="previewExpr">—</b></div>
 
             <div class="chip-row preset-row" id="ruleChips" aria-label="규칙 예시">
               <button class="chip preset" type="button" data-rule="제곱하기">제곱하기</button>
-              <button class="chip preset" type="button" data-rule="루트 씌우기">루트 씌우기</button>
+              <button class="chip preset" type="button" data-rule="세제곱하기">세제곱하기</button>
               <button class="chip preset" type="button" data-rule="두 배 해서 1 더하기">두 배 해서 1 더하기</button>
               <button class="chip preset" type="button" data-rule="절댓값">절댓값</button>
-              <button class="chip preset" type="button" data-rule="사인">사인</button>
-              <button class="chip preset" type="button" data-rule="로그">로그</button>
+              <button class="chip preset" type="button" data-rule="절댓값 풀기">절댓값 풀기</button>
               <button class="chip preset" type="button" data-rule="약수 구하기">약수 구하기</button>
+              <button class="chip preset" type="button" data-rule="배수 구하기">배수 구하기</button>
               <button class="chip preset" type="button" data-rule="플러스마이너스">플러스마이너스</button>
             </div>
 
@@ -189,17 +191,16 @@
 
       <div class="guide-notes">
         <div class="note-card">
-          <h3>√ 와 ± — 언제 함수 O, 언제 함수 X인가요?</h3>
-          <p><b>√x (주제곱근, 양의 제곱근)</b>은 0 이상의 값 <b>하나</b>만 나타내요. 그래서 <code>양의 제곱근</code>, <code>sqrt(x)</code>, <code>√x</code>는 출력이 1개 → <b class="o-text">함수 O</b>.</p>
-          <p><b>x의 제곱근</b>을 모두 구하면 <b>+√x, −√x 두 개</b>예요. 이 앱은 <code>루트 씌우기</code>, <code>제곱근</code>, <code>제곱근 구하기</code>, <code>±√x</code>라고 쓰면 ± 두 개로 계산해서 <b class="x-text">함수 X</b>로 보여 줘요.</p>
+          <h3>삐빅! 숫자를 넣을 수 없을 때</h3>
+          <p><code>약수 구하기</code>에 음수·0·소수, <code>배수 구하기</code>에 0·소수, 0으로 나누기, 음수의 소수 거듭제곱처럼 규칙에 넣을 수 없는 숫자를 넣으면 <b class="x-text">함수 O/X 대신 빨간 「삐빅 숫자를 넣을 수 없습니다!」 경고</b>가 떠요. 이때는 함수인지 아닌지를 판단하지 않아요.</p>
         </div>
         <div class="note-card">
           <h3>함수는 “모든 입력값”에서 출력이 1개여야 해요</h3>
-          <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 한다는 점도 함께 이야기해 보세요. (예: <code>루트 씌우기</code>는 x=0일 때는 0 하나라 함수 O처럼 보이지만, x=5에서는 ±√5 두 개라 함수가 아니에요!)</p>
+          <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 한다는 점도 함께 이야기해 보세요. (예: <code>약수 구하기</code>는 x=1일 때는 1 하나라 함수 O처럼 보이지만, x=6에서는 1, 2, 3, 6 네 개라 함수가 아니에요!)</p>
         </div>
         <div class="note-card">
-          <h3>삼각함수 각도 단위</h3>
-          <p>함수 박스를 눌러 규칙 입력을 열면 오른쪽 위에서 <b>도(°)</b>와 <b>라디안</b>을 바꿀 수 있어요. 기본은 <b>도(°)</b>라서 <code>사인</code> + <code>30</code> → <code>0.5</code>예요.</p>
+          <h3>입력값에 문자 x를 넣으면 식으로 보여 줘요</h3>
+          <p>입력값 칸에 <b>문자 x</b>(또는 <code>x</code> 칩)를 넣으면 현재 규칙을 x에 대한 식으로 보여 줘요. <code>제곱하기</code> → <code>x²</code>, <code>2배 하고 1 더하기</code> → <code>2x + 1</code>, <code>절댓값</code> → <code>|x|</code>, <code>역수</code> → <code>1/x</code>(x ≠ 0일 때). <code>절댓값 풀기</code>나 <code>±</code>처럼 출력이 2개인 규칙은 <code>+x</code>, <code>-x</code> 두 개 → 함수 X예요.</p>
         </div>
       </div>
     </div>
@@ -212,6 +213,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=4.1"></script>
+<script src="app.js?v=5.0"></script>
 </body>
 </html>

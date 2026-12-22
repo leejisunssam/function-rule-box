@@ -221,6 +221,12 @@ code {
 .chip:active { transform: translateY(1px); }
 .chip.preset { background: #ecfdf5; border-color: #6ee7b7; }
 .chip.preset:hover { background: #d1fae5; }
+.chip-x {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 900;
+  min-width: 44px;
+}
 
 /* 가운데: 배지 + 깔때기 달린 함수 박스 */
 .center-col {
@@ -267,7 +273,48 @@ code {
   color: #6b4408;
   box-shadow: 0 10px 24px rgba(240, 180, 41, 0.22);
 }
+/* 입력 불가 경고 — 선명한 빨간 경고 배지 (삐빅 숫자를 넣을 수 없습니다!) */
+.func-badge[data-status="beep"] {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+  border-color: #e11d48;
+  color: #be123c;
+  box-shadow: 0 10px 26px rgba(225, 29, 72, 0.26), inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+.func-badge[data-status="beep"].is-beep-shake { animation: badge-shake 0.45s ease; }
+@keyframes badge-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-7px); }
+  30% { transform: translateX(6px); }
+  45% { transform: translateX(-5px); }
+  60% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
 .func-badge [hidden] { display: none !important; }
+.badge-beep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+.badge-beep-title {
+  font-size: clamp(20px, 2.4vw, 32px);
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  line-height: 1.18;
+  color: #be123c;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.badge-beep-reason {
+  font-size: clamp(14px, 1.3vw, 18px);
+  font-weight: 800;
+  line-height: 1.35;
+  color: #9f1239;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .badge-ask {
   display: flex;
   flex-direction: column;
@@ -622,25 +669,6 @@ code {
   letter-spacing: -0.2px;
   margin-right: auto;
 }
-.angle-toggle {
-  display: inline-flex;
-  border: 1.5px solid var(--mint-line);
-  border-radius: 999px;
-  overflow: hidden;
-  background: #fff;
-}
-.angle-btn {
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 800;
-  padding: 5px 11px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.angle-btn + .angle-btn { border-left: 1.5px solid var(--mint-line); }
-.angle-btn.is-active { background: #0ea5e9; color: #fff; }
 
 .rule-input {
   position: relative;
@@ -786,6 +814,23 @@ code {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.out-beep .out-none-main { color: var(--red-deep); }
+.out-beep .out-none-sub { color: #9f1239; }
+/* 문자 x를 넣었을 때 — x에 대한 식 */
+.out-sym-value {
+  font-size: clamp(30px, 3.6vw, 50px);
+  letter-spacing: -0.5px;
+  line-height: 1.15;
+  white-space: normal;
+}
+.out-sym-hint {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5b7a8c;
+  word-break: keep-all;
+}
+.out-sym .out-card .out-value { font-size: clamp(28px, 3vw, 44px); letter-spacing: -0.5px; }
 .out-seq {
   font-family: "JetBrains Mono", "D2Coding", Consolas, monospace;
   font-size: clamp(24px, 2.6vw, 40px);
@@ -952,6 +997,7 @@ code {
 }
 .hist-badge.is-o { background: #e2f9ef; color: #047857; border-color: #6ee7b7; }
 .hist-badge.is-x { background: var(--red-soft); color: var(--red); border-color: #fda4af; }
+.hist-badge.is-warn { background: #ffe4e6; color: #be123c; border-color: #fb7185; }
 /* 방금 계산한 아직 확인 전인 기록 — 스포일러 방지용 ? 배지 */
 .hist-badge.is-ask { background: #fff4d6; color: #7a4a00; border-color: #f0b429; }
 .hist-bottom {
@@ -1061,6 +1107,7 @@ code {
 }
 .g-res-badge.is-o { background: #e2f9ef; color: #047857; border-color: #6ee7b7; }
 .g-res-badge.is-x { background: var(--red-soft); color: var(--red); border-color: #fda4af; }
+.g-res-badge.is-warn { background: #ffe4e6; color: #be123c; border-color: #fb7185; }
 .g-label { display: none; font-size: 11.5px; font-weight: 900; color: var(--mint-deep); letter-spacing: 0.3px; margin-bottom: 2px; }
 .g-action { display: flex; justify-content: flex-end; }
 .try-btn {
@@ -1202,5 +1249,5 @@ code {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }
