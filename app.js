@@ -554,10 +554,106 @@
     ];
   }
 
-  function finalize(outputs, infinite, interpreted, customReason) {
+  /* ============================================================
+     8-0. 제한된 범위 판정 도우미 (v5.2)
+     함수가 아닌 규칙이 '특정 입력값에서만' 출력값이 1개로 나오는 경우
+     (±x는 x=0, 약수 구하기는 x=1, 배수 구하기는 x=0 …)
+     그 입력값의 범위를 구해 { set, where } 로 돌려준다.
+     ============================================================ */
+  function astPoly(node) {
+    if (!node) return null;
+    switch (node.type) {
+      case 'num': return [node.v];
+      case 'x': return [0, 1];
+      case 'neg': { const p = astPoly(node.a); return p ? p.map(function (v) { return cleanNum(-v); }) : null; }
+      case 'fn': return null;
+      case 'bin': {
+        const A = astPoly(node.a), B = astPoly(node.b);
+        if (!A || !B) return null;
+        if (node.op === '+' || node.op === '-') {
+          const n = Math.max(A.length, B.length), out = [];
+          for (let i = 0; i < n; i++) out.push(cleanNum((A[i] || 0) + (node.op === '-' ? -1 : 1) * (B[i] || 0)));
+          return out;
+        }
+        if (node.op === '*') {
+          const out = new Array(A.length + B.length - 1).fill(0);
+          for (let i = 0; i < A.length; i++) for (let j = 0; j < B.length; j++) out[i + j] += A[i] * B[j];
+          if (out.length > 9) return null;
+          return out.map(cleanNum);
+        }
+        if (node.op === '/') {
+          if (B.length === 1) {
+            if (B[0] === 0) return null;
+            return A.map(function (v) { return cleanNum(v / B[0]); });
+          }
+          return null;
+        }
+        if (node.op === '^') {
+          if (B.length !== 1) return null;
+          const e = B[0];
+          if (!Number.isInteger(e) || e < 0 || e > 6) return null;
+          if (e === 0) return [1];
+          let res = [1];
+          for (let k = 0; k < e; k++) {
+            const out = new Array(res.length + A.length - 1).fill(0);
+            for (let i = 0; i < res.length; i++) for (let j = 0; j < A.length; j++) out[i + j] += res[i] * A[j];
+            res = out;
+          }
+          if (res.length > 9) return null;
+          return res.map(cleanNum);
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function polyRootsOf(p) {
+    if (!p) return null;
+    const c = p.slice();
+    while (c.length > 1 && Math.abs(c[c.length - 1]) < 1e-12) c.pop();
+    if (c.length === 1) return Math.abs(c[0]) < 1e-12 ? { identically: true, roots: [] } : { roots: [] };
+    if (c.length === 2) {
+      if (Math.abs(c[1]) < 1e-12) return null;
+      return { roots: [cleanNum(-c[0] / c[1])] };
+    }
+    if (c.length === 3) {
+      const a = c[2], b = c[1], d0 = c[0];
+      const D = b * b - 4 * a * d0;
+      if (D < -1e-12) return { roots: [] };
+      if (Math.abs(D) <= 1e-12) return { roots: [cleanNum(-b / (2 * a))] };
+      const s = Math.sqrt(D);
+      const r1 = cleanNum((-b - s) / (2 * a));
+      const r2 = cleanNum((-b + s) / (2 * a));
+      const roots = r1 === r2 ? [r1] : [r1, r2].sort(function (u, v) { return u - v; });
+      return { roots: roots };
+    }
+    return null;
+  }
+
+  /* E(x) = 0 이 되는 x의 범위.  다항식(1·2차)이면 근을 정확히 구하고, 아니면 {x | E = 0} 로 적는다. */
+  function astZeroScope(ast, fallbackText) {
+    if (ast && ast.type === 'fn' && ast.name === 'abs') return astZeroScope(ast.a, fallbackText);
+    const poly = astPoly(ast);
+    const sol = polyRootsOf(poly);
+    if (sol && sol.identically) return { always: true };
+    if (sol && sol.roots && sol.roots.length) {
+      const roots = sol.roots;
+      return {
+        set: roots.length === 1 ? '{' + fmt(roots[0]) + '}' : '{' + roots.map(fmt).join(', ') + '}',
+        where: roots.length === 1 ? 'x = ' + fmt(roots[0]) + '일 때' : roots.map(function (r) { return 'x = ' + fmt(r); }).join(' 또는 ') + '일 때',
+        roots: roots
+      };
+    }
+    const txt = fallbackText || '?'; 
+    return { set: '{x | ' + txt + ' = 0}', where: txt + ' = 0일 때', roots: null, fallback: true };
+  }
+
+  function finalize(outputs, infinite, interpreted, customReason, restricted) {
     const isFunction = !infinite && outputs.length === 1;
     let reason;
-    if (isFunction) reason = '하나의 입력값 x에 출력값이 딱 1개 나와요.';
+    if (isFunction && restricted) reason = restricted.detail || '';
+    else if (isFunction) reason = '하나의 입력값 x에 출력값이 딱 1개 나와요.';
     else if (infinite) reason = infinite.reason;
     else if (outputs.length === 0) reason = customReason || '출력값이 없어요';
     else if (customReason) reason = customReason;
@@ -567,7 +663,7 @@
       if (labels.length > 8) shown += ', …';
       reason = '하나의 입력값에 출력값이 ' + outputs.length + '개(' + shown + ') 나와요';
     }
-    return {
+    const res = {
       ok: true,
       outputs: outputs,
       infinite: infinite || null,
@@ -576,6 +672,15 @@
       reason: reason,
       interpreted: interpreted || '—'
     };
+    if (isFunction && restricted) {
+      res.restricted = {
+        set: restricted.set,
+        where: restricted.where,
+        sentence: '제한된 범위인 ' + restricted.set + '에서만 함수가 됩니다',
+        detail: restricted.detail || ''
+      };
+    }
+    return res;
   }
 
   /* 입력 불가 경고 — 규칙에 넣을 수 없는 숫자(정의역 밖·계산 불가)를 넣었을 때
@@ -690,7 +795,20 @@
       let v;
       try { v = evalSimple(inner, x); }
       catch (e) { if (isMathError(e)) return warnResult('±' + wrapInner(inner), warnReasonFromMessage(e.message)); return null; }
-      return finalize(plusMinusOutputs(v), null, '±' + wrapInner(inner));
+      const interp = '±' + wrapInner(inner);
+      const outs = plusMinusOutputs(v);
+      if (outs.length === 1) {
+        /* ±E가 1개가 되는 때는 E = 0일 때뿐 — 제한된 범위 안내 */
+        const innerAst = tryParseExpression(inner) || tryParseChain(squash(inner));
+        const scope = innerAst ? astZeroScope(innerAst, astTextOf(inner)) : null;
+        if (scope && !scope.always) {
+          const detail = scope.set === '{0}'
+            ? '다른 수를 넣으면 +와 - 두 개가 나오지만, 0을 넣으면 0 하나만 나와요.'
+            : '다른 수를 넣으면 +와 - 두 개가 나오지만, ' + scope.where + '는 0 하나만 나와요.';
+          return finalize(outs, null, interp, null, { set: scope.set, where: scope.where, detail: detail });
+        }
+      }
+      return finalize(outs, null, interp);
     }
     if (c.indexOf('±') !== -1 && (m = /^(.+?)±(.+)$/.exec(c))) {
       let a, b;
@@ -699,14 +817,31 @@
       const p = toOutput({ num: a.num + b.num, exact: null });
       const q = toOutput({ num: a.num - b.num, exact: null });
       const interp = astTextOf(m[1]) + ' ± ' + astTextOf(m[2]);
-      if (cleanNum(p.num) === cleanNum(q.num)) return finalize([p], null, interp);
+      if (cleanNum(p.num) === cleanNum(q.num)) {
+        /* 두 값이 같아진 때는 뒤쪽 식 F = 0일 때뿐 — 제한된 범위 안내 */
+        const fAst = tryParseExpression(m[2]) || tryParseChain(squash(m[2]));
+        const scope = fAst ? astZeroScope(fAst, astTextOf(m[2])) : null;
+        if (scope && !scope.always) {
+          const A = astTextOf(m[1]), B0 = astTextOf(m[2]);
+          const B = /^[+-]?[a-zA-Z0-9.²³]+$/.test(B0) ? B0 : '(' + B0 + ')';
+          const detail = '다른 수를 넣으면 (' + A + ' + ' + B + ')와 (' + A + ' - ' + B + ') 두 개가 나오지만, ' +
+            scope.where + '는 두 값이 같아 ' + fmt(p.num) + ' 하나만 나와요.';
+          return finalize([p], null, interp, null, { set: scope.set, where: scope.where, detail: detail });
+        }
+        return finalize([p], null, interp);
+      }
       return finalize([p, q], null, interp);
     }
 
     /* (2) 절댓값 풀기 : 절댓값이 x인 수 */
     if (/^(?:절댓값풀기|절댓값을풀어|절댓값이x인수|절댓값이x가되는수|절댓값이x인수모두)$/.test(c)) {
       if (x < 0) return warnResult('±x', '절댓값 풀기에는 0 이상의 수만 넣을 수 있어요');
-      if (x === 0) return finalize([toOutput({ num: 0, exact: null })], null, '±x');
+      if (x === 0) {
+        return finalize([toOutput({ num: 0, exact: null })], null, '±x', null, {
+          set: '{0}', where: 'x = 0일 때',
+          detail: '다른 양수를 넣으면 값이 2개 나오지만, 0을 넣으면 0 하나만 나옵니다.'
+        });
+      }
       return finalize(plusMinusOutputs({ num: x, exact: null }), null, '±x');
     }
     if ((m = /^절댓값이(.+?)(?:인수|가되는수)$/.exec(c))) {
@@ -714,7 +849,18 @@
       try { v = evalSimple(m[1], x).num; }
       catch (e) { if (isMathError(e)) return warnResult('±x', warnReasonFromMessage(e.message)); return null; }
       if (v < 0) return warnResult('±x', '절댓값 풀기에는 0 이상의 수만 넣을 수 있어요');
-      if (v === 0) return finalize([toOutput({ num: 0, exact: null })], null, '±x');
+      if (v === 0) {
+        /* 절댓값이 0이 되는 수는 0 하나뿐 — 식 E = 0 이 되는 범위를 안내 */
+        const innerAst = tryParseExpression(m[1]) || tryParseChain(squash(m[1]));
+        const scope = innerAst ? astZeroScope(innerAst, astTextOf(m[1])) : null;
+        if (scope && !scope.always) {
+          const detail = scope.set === '{0}'
+            ? '다른 양수를 넣으면 값이 2개 나오지만, 0을 넣으면 0 하나만 나옵니다.'
+            : '다른 값을 넣으면 값이 2개 나오지만, ' + scope.where + '는 0 하나만 나옵니다.';
+          return finalize([toOutput({ num: 0, exact: null })], null, '±x', null, { set: scope.set, where: scope.where, detail: detail });
+        }
+        return finalize([toOutput({ num: 0, exact: null })], null, '±x');
+      }
       return finalize(plusMinusOutputs({ num: v, exact: null }), null, '±x');
     }
 
@@ -733,15 +879,27 @@
         const shown = ds.slice(0, 8).join(', ') + (ds.length > 8 ? ', …' : '');
         custom = '하나의 입력값에 출력값이 ' + ds.length + '개(약수 ' + ds.length + '개: ' + shown + ') 나와요';
       }
+      if (x === 1) {
+        /* 1의 약수만 1 하나뿐 — 제한된 범위 {1} */
+        return finalize(outs, null, 'x의 약수', null, {
+          set: '{1}', where: 'x = 1일 때',
+          detail: '2 이상의 자연수는 약수가 2개 이상이지만, 1의 약수는 1 하나뿐입니다.'
+        });
+      }
       return finalize(outs, null, 'x의 약수', custom);
     }
 
     /* (4) 배수 — v5.1: 0·소수·음수·분수 모두 허용
-       · x = 0 → 0 하나뿐이라 함수 O
+       · x = 0 → 0 하나뿐이라 제한된 범위 {0}에서만 함수 O
        · x ≠ 0 → 1배~5배 5개 + "..." 로 보여 주고 무수히 많아 함수 X */
     if (/^(?:배수|배수구하기|배수를구해|배수를구하기|x의배수|x의배수구하기)$/.test(c)) {
       const interp = 'x의 배수 (x, 2x, 3x, …)';
-      if (cleanNum(x) === 0) return finalize([toOutput({ num: 0, exact: null })], null, interp);
+      if (cleanNum(x) === 0) {
+        return finalize([toOutput({ num: 0, exact: null })], null, interp, null, {
+          set: '{0}', where: 'x = 0일 때',
+          detail: '0이 아닌 수는 배수가 무수히 많지만, 0의 배수는 0 하나뿐입니다.'
+        });
+      }
       const pv = [1, 2, 3, 4, 5].map(function (k) { return fmt(cleanNum(x * k)); });
       return finalize([], {
         preview: pv.join(', ') + ', ...',
@@ -772,7 +930,19 @@
       const label = m[1] === 'x' ? 'x' : fmt(L);
       const interp = label + '보다 작은 ' + kind;
       if (!arr.length) return finalize([], null, interp, 'x보다 작은 ' + kind + '이(가) 없어요');
-      return finalize(arr.map(function (v) { return toOutput({ num: v, exact: null }); }), null, interp);
+      const outs5 = arr.map(function (v) { return toOutput({ num: v, exact: null }); });
+      if (arr.length === 1 && m[1] === 'x') {
+        /* 딱 1개만 남는 제한된 범위 — 구간으로 안내 */
+        const sweeps = {
+          '자연수': { set: '1 < x ≤ 2', detail: 'x가 1 이하이면 자연수가 없고, 2보다 크면 2개 이상이지만, 1 < x ≤ 2일 때는 1 하나뿐입니다.' },
+          '소수': { set: '2 < x ≤ 3', detail: 'x가 2 이하이면 소수가 없고, 3보다 크면 2개 이상이지만, 2 < x ≤ 3일 때는 2 하나뿐입니다.' },
+          '짝수': { set: '2 < x ≤ 4', detail: 'x가 2 이하이면 짝수가 없고, 4보다 크면 2개 이상이지만, 2 < x ≤ 4일 때는 2 하나뿐입니다.' },
+          '홀수': { set: '1 < x ≤ 3', detail: 'x가 1 이하이면 홀수가 없고, 3보다 크면 2개 이상이지만, 1 < x ≤ 3일 때는 1 하나뿐입니다.' }
+        };
+        const sw = sweeps[kind];
+        if (sw) return finalize(outs5, null, interp, null, { set: sw.set, where: sw.set + '일 때', detail: sw.detail });
+      }
+      return finalize(outs5, null, interp);
     }
 
     /* (6) ~보다 큰 자연수/수/정수/소수 → 무수히 많음 */
@@ -1102,6 +1272,9 @@
       showBadgeBeep(res.reason);
     } else if (!revealed) {
       showBadgeAsk();
+    } else if (res.restricted) {
+      /* 제한된 범위에서만 함수 O — 앰버·청록 배지 + "제한된 범위인 {…}에서만 함수가 됩니다" */
+      showBadgeVerdict('OR', '함수 O (제한된 범위)', res.reason, res.restricted.sentence);
     } else {
       showBadgeVerdict(res.status, res.status === 'O' ? '함수 O' : '함수 X', res.reason);
     }
@@ -1119,19 +1292,24 @@
     els.badgeReveal.hidden = true;
     els.badgeBeep.hidden = true;
     els.badgeLabel.textContent = '';
+    if (els.badgeRestricted) { els.badgeRestricted.textContent = ''; els.badgeRestricted.hidden = true; }
     els.badgeReason.textContent = '';
     els.badgeReason.hidden = true;
     els.badgeHideBtn.hidden = true;
   }
 
-  /* 공개 상태 — 함수 O / 함수 X + 한 줄 이유 + 다시 가리기 버튼 */
-  function showBadgeVerdict(status, label, reason) {
+  /* 공개 상태 — 함수 O / 함수 X / 함수 O (제한된 범위) + 한 줄 이유 + 다시 가리기 버튼 */
+  function showBadgeVerdict(status, label, reason, restrictedSentence) {
     els.funcBadge.dataset.status = status;
     els.funcBadge.classList.remove('is-beep-shake');
     els.badgeAsk.hidden = true;
     els.badgeReveal.hidden = false;
     els.badgeBeep.hidden = true;
     els.badgeLabel.textContent = label;
+    if (els.badgeRestricted) {
+      els.badgeRestricted.textContent = restrictedSentence || '';
+      els.badgeRestricted.hidden = !restrictedSentence;
+    }
     els.badgeReason.textContent = reason || '';
     els.badgeReason.hidden = !reason;
     els.badgeHideBtn.hidden = false;
@@ -1146,6 +1324,7 @@
     els.badgeReveal.hidden = true;
     els.badgeBeep.hidden = false;
     els.badgeLabel.textContent = '';
+    if (els.badgeRestricted) { els.badgeRestricted.textContent = ''; els.badgeRestricted.hidden = true; }
     els.badgeReason.textContent = '';
     els.badgeReason.hidden = true;
     els.badgeHideBtn.hidden = true;
@@ -1166,6 +1345,7 @@
     els.badgeReveal.hidden = false;
     els.badgeBeep.hidden = true;
     els.badgeLabel.textContent = label;
+    if (els.badgeRestricted) { els.badgeRestricted.textContent = ''; els.badgeRestricted.hidden = true; }
     els.badgeReason.textContent = msg || '';
     els.badgeReason.hidden = !msg;
     els.badgeHideBtn.hidden = true;
@@ -1327,7 +1507,8 @@
     if (record && res && !res.parseError) {
       addHistory({
         rule: ruleText, xText: xParsed.text, x: xParsed.value, symbolic: !!xParsed.symbolic,
-        status: res.status, summary: summaryOf(res)
+        status: res.status, summary: summaryOf(res),
+        restricted: res.restricted ? res.restricted.set : null
       });
     }
     return res;
@@ -1371,14 +1552,17 @@
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
       const isWarn = h.status === 'W';
-      const cls = h.status === 'O' ? 'is-o' : (isWarn ? 'is-warn' : 'is-x');
+      const isOr = h.status === 'O' && !!h.restricted;
+      const cls = isOr ? 'is-or' : (h.status === 'O' ? 'is-o' : (isWarn ? 'is-warn' : 'is-x'));
       /* 규칙 텍스트는 「규칙 보이기/숨기기」 토글을 따른다 (OFF면 스포일러 방지로 가림) */
       const ruleHtml = showRule
         ? '<span class="hist-rule">' + esc(h.rule) + '</span>'
         : '<span class="hist-rule is-masked" aria-label="규칙 숨김">••• <em>규칙 숨김</em></span>';
+      const badgeText = isOr ? '함수 O (제한)' : (h.status === 'O' ? '함수 O' : (isWarn ? '경고' : '함수 X'));
+      const badgeTitle = isOr ? ' title="제한된 범위인 ' + esc(h.restricted) + '에서만 함수가 됩니다"' : '';
       const badgeHtml = (i === pendingIndex && !isWarn)
         ? '<span class="hist-badge is-ask" aria-label="아직 확인하지 않음">?</span>'
-        : '<span class="hist-badge ' + cls + '">' + (h.status === 'O' ? '함수 O' : (isWarn ? '경고' : '함수 X')) + '</span>';
+        : '<span class="hist-badge ' + cls + '"' + badgeTitle + '>' + badgeText + '</span>';
       const xLabel = h.symbolic ? '문자 x' : ('x = ' + esc(h.xText));
       html += '<button type="button" class="history-item" data-index="' + i + '" title="눌러서 이 계산을 다시 불러오기">' +
         '<span class="hist-top">' + ruleHtml + badgeHtml + '</span>' +
@@ -1430,12 +1614,16 @@
     {
       id: 'funcx', name: '함수 X 대표 규칙', rows: [
         { sym: '±x (절댓값이 x인 수)', ko: '절댓값 풀기, 절댓값이 x인 수', rule: '절댓값 풀기', x: '5' },
+        { sym: '절댓값 풀기 (x = 0)', ko: '절댓값 풀기 — 0은 0 하나뿐 → 제한된 범위 {0}에서만 함수 O', rule: '절댓값 풀기', x: '0' },
         { sym: 'x의 약수', ko: '약수 구하기, x의 약수', rule: '약수 구하기', x: '6' },
+        { sym: '약수 구하기 (x = 1)', ko: '약수 구하기 — 1의 약수는 1 하나뿐 → 제한된 범위 {1}에서만 함수 O', rule: '약수 구하기', x: '1' },
         { sym: 'x의 배수', ko: '배수 구하기, x의 배수 (0·소수·음수·분수 OK)', rule: '배수 구하기', x: '3' },
-        { sym: 'x의 배수 (x = 0)', ko: '배수 구하기 (0은 0 하나뿐 → 함수 O)', rule: '배수 구하기', x: '0' },
+        { sym: 'x의 배수 (x = 0)', ko: '배수 구하기 — 0의 배수는 0 하나뿐 → 제한된 범위 {0}에서만 함수 O', rule: '배수 구하기', x: '0' },
         { sym: 'x ± 3', ko: 'x 플러스마이너스 3', rule: 'x 플러스마이너스 3', x: '5' },
         { sym: '±x', ko: '플러스마이너스', rule: '플러스마이너스', x: '3' },
+        { sym: '±x (x = 0)', ko: '플러스마이너스 — 0은 +0도 -0도 0 하나뿐 → 제한된 범위 {0}에서만 함수 O', rule: '플러스마이너스', x: '0' },
         { sym: '{n < x | n은 자연수}', ko: 'x보다 작은 자연수', rule: 'x보다 작은 자연수', x: '5' },
+        { sym: 'x보다 작은 자연수 (x = 2)', ko: 'x보다 작은 자연수 — 1 < x ≤ 2일 때만 1 하나 → 제한된 범위에서만 함수 O', rule: 'x보다 작은 자연수', x: '2' },
         { sym: 'x보다 작은 소수', ko: 'x보다 작은 소수', rule: 'x보다 작은 소수', x: '10' },
         { sym: 'x보다 큰 자연수', ko: 'x보다 큰 자연수', rule: 'x보다 큰 자연수', x: '3' },
         { sym: 'x보다 큰 수', ko: 'x보다 큰 수', rule: 'x보다 큰 수', x: '3' },
@@ -1478,7 +1666,10 @@
     if (!xp.ok) return null;
     const res = xp.symbolic ? computeSymbolic(row.rule) : compute(row.rule, xp.value);
     if (!res || res.parseError) return null;
-    return { text: summaryOf(res), status: res.status, reason: res.warn ? res.reason : '' };
+    return {
+      text: summaryOf(res), status: res.status, reason: res.warn ? res.reason : '',
+      restricted: !!res.restricted, sentence: res.restricted ? res.restricted.sentence : ''
+    };
   }
 
   function renderGuideBody() {
@@ -1494,10 +1685,13 @@
         let badgeHtml;
         if (r.status === 'W') {
           badgeHtml = '<span class="g-res-badge is-warn" title="' + esc(r.reason || '') + '">경고</span>';
+        } else if (r.restricted) {
+          badgeHtml = '<span class="g-res-badge is-or" title="' + esc(r.sentence) + '">함수 O (제한)</span>';
         } else {
           badgeHtml = '<span class="g-res-badge ' + (r.status === 'O' ? 'is-o' : 'is-x') + '">' + (r.status === 'O' ? '함수 O' : '함수 X') + '</span>';
         }
-        resHtml = '<span class="g-res-text">x = ' + esc(row.x) + ' → ' + esc(r.text) + '</span>' + badgeHtml;
+        resHtml = '<span class="g-res-text">x = ' + esc(row.x) + ' → ' + esc(r.text) + '</span>' + badgeHtml +
+          (r.restricted ? '<span class="g-restricted-note">' + esc(r.sentence) + '</span>' : '');
       }
       div.innerHTML =
         '<div class="g-cell g-symbol"><span class="g-label">기호 / 계산기 표기</span><code>' + esc(row.sym) + '</code></div>' +
@@ -1654,6 +1848,7 @@
     els.badgeReveal = document.getElementById('badgeReveal');
     els.badgeHideBtn = document.getElementById('badgeHideBtn');
     els.badgeLabel = document.getElementById('badgeLabel');
+    els.badgeRestricted = document.getElementById('badgeRestricted');
     els.badgeReason = document.getElementById('badgeReason');
     els.badgeBeep = document.getElementById('badgeBeep');
     els.badgeBeepReason = document.getElementById('badgeBeepReason');

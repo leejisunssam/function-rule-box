@@ -7,7 +7,7 @@
 <meta name="description" content="함수 규칙을 한글과 공학 계산기 수식으로 입력하면 입력값 x를 넣어 결과를 계산하고, 결과가 1개면 함수 O, 2개 이상이거나 없거나 무수히 많으면 함수 X로 알려 주는 중학교 수학 교구">
 <meta name="theme-color" content="#ecfdf5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle'%3E%F0%9F%A7%AE%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=5.1">
+<link rel="stylesheet" href="style.css?v=5.2">
 </head>
 <body>
 <div class="bg-deco" aria-hidden="true"></div>
@@ -50,9 +50,10 @@
           <div class="badge-ask-title" id="badgeAskTitle">함수가 맞을까?</div>
           <button class="badge-check-btn" id="badgeCheckBtn" type="button">확인</button>
         </div>
-        <!-- 확인을 누른 공개 상태 (함수 O / 함수 X + 이유) -->
+        <!-- 확인을 누른 공개 상태 (함수 O / 함수 X / 제한된 범위 + 이유) -->
         <div class="badge-reveal" id="badgeReveal" hidden>
           <div class="badge-label" id="badgeLabel"></div>
+          <div class="badge-restricted" id="badgeRestricted" hidden></div>
           <div class="badge-reason" id="badgeReason" hidden></div>
           <button class="badge-hide-btn" id="badgeHideBtn" type="button" hidden>다시 가리기</button>
         </div>
@@ -196,7 +197,7 @@
         </div>
         <div class="note-card">
           <h3>함수는 “모든 입력값”에서 출력이 1개여야 해요</h3>
-          <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 한다는 점도 함께 이야기해 보세요. (예: <code>약수 구하기</code>는 x=1일 때는 1 하나라 함수 O처럼 보이지만, x=6에서는 1, 2, 3, 6 네 개라 함수가 아니에요! <code>배수 구하기</code>도 x=0일 때는 0 하나라 함수 O처럼 보이지만, x=3이면 3, 6, 9, 12, 15, ...로 무수히 많아 함수 X예요!)</p>
+          <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 해요. 그래서 함수가 아닌 규칙이 특별한 값에서만 출력이 1개로 나오면 <b>함수 O (제한된 범위)</b>로 표시하고 <b>제한된 범위인 {0}에서만 함수가 됩니다</b>처럼 알려 줘요. (예: <code>절댓값 풀기</code>는 x=0에서만, <code>약수 구하기</code>는 x=1에서만, <code>배수 구하기</code>는 x=0에서만, <code>플러스마이너스</code>는 x=0에서만, <code>x보다 작은 자연수</code>는 1 &lt; x ≤ 2에서만요!)</p>
         </div>
         <div class="note-card">
           <h3>입력값에 문자 x를 넣으면 식으로 보여 줘요</h3>
@@ -213,6 +214,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=5.1"></script>
+<script src="app.js?v=5.2"></script>
 </body>
 </html>
