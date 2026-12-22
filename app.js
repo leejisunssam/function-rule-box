@@ -1023,6 +1023,9 @@
   const MAX_HISTORY = 6;
   const els = {};
   let history = [];
+  let isEditing = false;
+  let historyRulesShown = false;
+  let toastTimer = null;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
@@ -1042,6 +1045,27 @@
     return labels.slice(0, 3).join(', ') + ' … (' + labels.length + '개)';
   }
 
+  /* 닫힘 상태(큰 ?)의 안내 문구 — 규칙 이름이나 수식은 절대 드러내지 않는다 */
+  function updateClosedState(res) {
+    if (!els.fnClosedHint) return;
+    const raw = (els.ruleInput.value || '').trim();
+    const hint = els.fnClosedHint;
+    const pill = els.fnClosedPill;
+    if (!raw) {
+      hint.textContent = '눌러서 규칙 입력';
+      pill.textContent = '규칙 없음';
+      pill.dataset.state = 'empty';
+    } else if (res && res.parseError) {
+      hint.textContent = '눌러서 규칙 고치기';
+      pill.textContent = '규칙 확인 필요';
+      pill.dataset.state = 'error';
+    } else {
+      hint.textContent = '눌러서 규칙 보기 · 바꾸기';
+      pill.textContent = '규칙 설정됨';
+      pill.dataset.state = 'set';
+    }
+  }
+
   function renderBadge(res, xValue) {
     const badge = els.funcBadge;
     if (!res || res.parseError) {
@@ -1049,12 +1073,55 @@
       els.badgeLabel.textContent = '규칙 확인';
       els.badgeReason.textContent = res ? res.parseError : '';
       els.previewExpr.textContent = '—';
+      updateClosedState(res);
       return;
     }
     badge.dataset.status = res.status;
     els.badgeLabel.textContent = res.status === 'O' ? '함수 O' : '함수 X';
     els.badgeReason.textContent = res.reason;
     els.previewExpr.textContent = res.interpreted || '—';
+    updateClosedState(res);
+  }
+
+  /* ---------- 함수 박스 열기 / 닫기 (규칙·수식은 편집할 때만 보임) ---------- */
+  function openEditor() {
+    if (isEditing) return;
+    isEditing = true;
+    els.fnBox.dataset.editing = 'true';
+    els.fnClosed.hidden = true;
+    els.fnEditor.hidden = false;
+    els.fnClosed.setAttribute('aria-expanded', 'true');
+    runCalc(false);
+    els.ruleInput.focus();
+    if (typeof els.ruleInput.select === 'function') els.ruleInput.select();
+  }
+
+  function closeEditor(opts) {
+    if (!isEditing) return;
+    isEditing = false;
+    els.fnBox.dataset.editing = 'false';
+    els.fnEditor.hidden = true;
+    els.fnClosed.hidden = false;
+    els.fnClosed.setAttribute('aria-expanded', 'false');
+    if (opts && opts.focusClosed) {
+      els.fnClosed.focus();
+    } else if (document.activeElement && els.fnEditor.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  function commitAndClose(focusClosed) {
+    runCalc(true);
+    closeEditor({ focusClosed: !!focusClosed });
+  }
+
+  function showToast(msg) {
+    const t = els.toast;
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('is-show');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { t.classList.remove('is-show'); }, 3200);
   }
 
   function renderOutput(res) {
@@ -1110,6 +1177,7 @@
       els.badgeReason.textContent = xParsed.msg;
       els.outputArea.innerHTML = '<div class="out-none"><div class="out-none-main">입력값을 확인해 주세요</div>' +
         '<div class="out-none-sub">' + esc(xParsed.msg) + '</div></div>';
+      updateClosedState(null);
       return null;
     }
     const ruleText = els.ruleInput.value;
@@ -1150,8 +1218,12 @@
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
       const cls = h.status === 'O' ? 'is-o' : 'is-x';
-      html += '<button type="button" class="history-item" data-index="' + i + '">' +
-        '<span class="hist-top"><span class="hist-rule">' + esc(h.rule) + '</span>' +
+      /* 규칙 텍스트는 기본 숨김 — 스포일러 방지 (필요할 때 '규칙 보기'로 확인) */
+      const ruleHtml = historyRulesShown
+        ? '<span class="hist-rule">' + esc(h.rule) + '</span>'
+        : '<span class="hist-rule is-masked" aria-label="규칙 숨김">••• <em>규칙 숨김</em></span>';
+      html += '<button type="button" class="history-item" data-index="' + i + '" title="눌러서 이 계산을 다시 불러오기">' +
+        '<span class="hist-top">' + ruleHtml +
         '<span class="hist-badge ' + cls + '">' + (h.status === 'O' ? '함수 O' : '함수 X') + '</span></span>' +
         '<span class="hist-bottom"><span class="hist-x">x = ' + esc(h.xText) + '</span>' +
         '<span class="hist-arrow">→</span><span class="hist-out">' + esc(h.summary) + '</span></span>' +
@@ -1293,11 +1365,34 @@
   function bindEvents() {
     els.xInput.addEventListener('input', function () { runCalc(false); });
     els.ruleInput.addEventListener('input', function () { runCalc(false); });
-    els.calcBtn.addEventListener('click', function () { runCalc(true); });
-    [els.xInput, els.ruleInput].forEach(function (inp) {
-      inp.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') { ev.preventDefault(); runCalc(true); }
-      });
+    els.applyRuleBtn.addEventListener('click', function () { commitAndClose(true); });
+
+    /* 함수 박스를 누르면 그제서야 규칙 입력창이 열린다 */
+    els.fnClosed.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openEditor();
+    });
+    els.fnBox.addEventListener('click', function (ev) {
+      if (isEditing) return;
+      /* 적용 버튼처럼 editor 안에서 방금 닫힌 클릭은 다시 열지 않는다 */
+      if (els.fnEditor.contains(ev.target)) return;
+      openEditor();
+    });
+    document.addEventListener('click', function (ev) {
+      if (isEditing && !els.fnBox.contains(ev.target)) commitAndClose(false);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && isEditing) {
+        ev.preventDefault();
+        commitAndClose(true);
+      }
+    });
+
+    els.xInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); runCalc(true); }
+    });
+    els.ruleInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); commitAndClose(true); }
     });
 
     els.xChips.addEventListener('click', function (ev) {
@@ -1312,6 +1407,7 @@
       if (!b) return;
       els.ruleInput.value = b.dataset.rule;
       runCalc(true);
+      if (isEditing) closeEditor({ focusClosed: true });
     });
 
     document.querySelectorAll('.angle-btn').forEach(function (btn) {
@@ -1340,10 +1436,22 @@
       els.ruleInput.value = b.dataset.rule;
       els.xInput.value = b.dataset.x;
       runCalc(true);
+      /* 설명서에서 넣어도 박스는 닫힌(숨김) 상태 유지 — 규칙은 박스를 눌러 확인 */
+      if (isEditing) closeEditor({ focusClosed: false });
+      showToast('규칙이 적용됐어요! 박스를 누르면 확인할 수 있어요');
       if (els.stage && els.stage.scrollIntoView) {
         els.stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
+
+    if (els.toggleHistoryRules) {
+      els.toggleHistoryRules.addEventListener('click', function () {
+        historyRulesShown = !historyRulesShown;
+        els.toggleHistoryRules.textContent = historyRulesShown ? '규칙 숨기기' : '규칙 보기';
+        els.toggleHistoryRules.setAttribute('aria-pressed', historyRulesShown ? 'true' : 'false');
+        renderHistory();
+      });
+    }
 
     els.historyList.addEventListener('click', function (ev) {
       const b = ev.target.closest('button.history-item');
@@ -1366,7 +1474,12 @@
     els.stage = document.getElementById('stage');
     els.xInput = document.getElementById('xInput');
     els.ruleInput = document.getElementById('ruleInput');
-    els.calcBtn = document.getElementById('calcBtn');
+    els.applyRuleBtn = document.getElementById('applyRuleBtn');
+    els.fnBox = document.getElementById('fnBox');
+    els.fnClosed = document.getElementById('fnClosed');
+    els.fnClosedHint = document.getElementById('fnClosedHint');
+    els.fnClosedPill = document.getElementById('fnClosedPill');
+    els.fnEditor = document.getElementById('fnEditor');
     els.xChips = document.getElementById('xChips');
     els.ruleChips = document.getElementById('ruleChips');
     els.funcBadge = document.getElementById('funcBadge');
@@ -1376,6 +1489,8 @@
     els.outputArea = document.getElementById('outputArea');
     els.historyList = document.getElementById('historyList');
     els.clearHistory = document.getElementById('clearHistory');
+    els.toggleHistoryRules = document.getElementById('toggleHistoryRules');
+    els.toast = document.getElementById('toast');
     els.guideTabs = document.getElementById('guideTabs');
     els.guideBody = document.getElementById('guideBody');
     const fy = document.getElementById('footerYear');

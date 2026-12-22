@@ -128,28 +128,16 @@ code {
   color: var(--muted);
 }
 
-/* ───────────── 무대: 3단 흐름 ───────────── */
+/* ───────────── 무대: 3단 흐름 (입력 x → 깔때기 함수 박스 깔때기 → 출력 y) ───────────── */
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 0.82fr) 36px minmax(0, 1.32fr) 36px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.62fr) minmax(0, 0.95fr);
+  gap: 14px;
   align-items: stretch;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 10px 20px 4px;
+  padding: 16px 20px 4px;
 }
-
-.flow-arrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #2bb487;
-  font-size: 34px;
-  font-weight: 900;
-  line-height: 1;
-  user-select: none;
-}
-.flow-arrow span { display: inline-block; text-shadow: 0 2px 0 #d6f7e7; }
 
 /* 입력/출력 카드 */
 .io-card {
@@ -234,15 +222,16 @@ code {
 .chip.preset { background: #ecfdf5; border-color: #6ee7b7; }
 .chip.preset:hover { background: #d1fae5; }
 
-/* 가운데: 배지 + 함수 박스 */
+/* 가운데: 배지 + 깔때기 달린 함수 박스 */
 .center-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 26px;
   min-width: 0;
 }
 
 .func-badge {
+  margin: 0 56px;
   border-radius: 20px;
   padding: 12px 18px 13px;
   display: flex;
@@ -285,27 +274,170 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* 깔때기 입구 → 함수 박스 → 깔때기 출구 */
+.fn-machine {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+}
+.funnel {
+  position: relative;
+  flex: 0 0 64px;
+  width: 64px;
+  z-index: 1;
+  pointer-events: none;
+}
+.funnel-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 5px 7px rgba(6, 95, 70, 0.16));
+}
+.funnel .fn-shape-v { display: none; }
+.funnel-arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(4, 80, 60, 0.28);
+}
+
 .fn-box {
   position: relative;
+  z-index: 2;
+  margin: 0 -8px;
   background: linear-gradient(180deg, #ffffff 0%, #effcf6 100%);
-  border: 3px solid #34d399;
-  border-radius: 28px;
-  padding: 14px 18px 18px;
-  box-shadow: 0 16px 36px rgba(6, 120, 90, 0.16), inset 0 0 0 5px #ffffff;
+  border: 4px solid #10b981;
+  border-radius: 26px;
+  box-shadow: 0 18px 38px rgba(6, 120, 90, 0.18), inset 0 0 0 5px #ffffff, inset 0 -6px 0 rgba(16, 185, 129, 0.10);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  transition: border-color .16s, box-shadow .16s;
+}
+.fn-box[data-editing="true"] {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.18), 0 18px 38px rgba(6, 120, 90, 0.18), inset 0 0 0 5px #ffffff;
+}
+.fn-box::after {
+  /* 기계 상자 안쪽 점선 프레임 */
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 18px;
+  border: 2px dashed rgba(52, 211, 153, 0.40);
+  pointer-events: none;
+  z-index: 0;
+}
+.fn-nameplate {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: clamp(14px, 1.35vw, 17px);
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #ffffff;
+  padding: 3px 20px 4px;
+  background: linear-gradient(135deg, #0d9488 0%, #0ea5e9 100%);
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  box-shadow: 0 5px 12px rgba(6, 120, 90, 0.25);
+}
+
+/* 닫힘 상태: 큰 ? + 안내만 (규칙·수식은 숨김) */
+.fn-closed {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  flex: 1;
+  min-height: 172px;
+  padding: 20px 14px 14px;
+  background: transparent;
+  border: none;
+  border-radius: 22px;
+  font-family: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s;
+}
+.fn-closed:hover { background: rgba(16, 185, 129, 0.06); }
+.fn-closed:focus-visible { outline: 3px solid var(--sky); outline-offset: -5px; }
+.fn-closed[hidden] { display: none; }
+.fn-q {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 4px;
+  font-size: 60px;
+  font-weight: 900;
+  line-height: 1;
+  color: #0d9488;
+  background: radial-gradient(circle at 35% 28%, #ffffff 10%, #d9fbe9 78%);
+  border: 3px dashed #5eead4;
+  box-shadow: inset 0 4px 10px rgba(6, 120, 90, 0.10), 0 6px 14px rgba(6, 120, 90, 0.10);
+}
+.fn-hint {
+  font-size: clamp(15.5px, 1.5vw, 19px);
+  font-weight: 900;
+  color: #0b5a45;
+  letter-spacing: -0.2px;
+  text-align: center;
+}
+.fn-status-pill {
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+.fn-status-pill[data-state="empty"] { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+.fn-status-pill[data-state="error"] { background: var(--red-soft); border-color: #fda4af; color: var(--red); }
+
+/* 편집 상태: 눌렀을 때만 열리는 규칙 입력창 */
+.fn-editor {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 0;
-  flex: 1;
+  padding: 20px 14px 14px;
 }
-.fn-box::after {
-  /* 기계 상자 모서리 나사 장식 */
-  content: "";
-  position: absolute;
-  inset: 6px;
-  border-radius: 22px;
-  border: 2px dashed rgba(52, 211, 153, 0.38);
-  pointer-events: none;
+.fn-editor[hidden] { display: none; }
+.fn-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.fn-editor-tip {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .fn-box-top {
   display: flex;
@@ -546,6 +678,18 @@ code {
 .ghost-btn:hover { background: var(--mint-soft); }
 
 /* 최근 계산 기록 */
+.head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.head-actions .ghost-btn { margin-left: 0; }
+.ghost-btn[aria-pressed="true"] {
+  background: var(--mint-soft);
+  border-color: #6ee7b7;
+}
 .history-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -589,6 +733,18 @@ code {
   white-space: nowrap;
   min-width: 0;
   flex: 1;
+}
+.hist-rule.is-masked {
+  color: #7aa596;
+  letter-spacing: 2.5px;
+}
+.hist-rule.is-masked em {
+  font-style: normal;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: var(--muted);
+  margin-left: 4px;
 }
 .hist-badge {
   flex: 0 0 auto;
@@ -766,16 +922,57 @@ code {
   color: var(--muted);
 }
 
-/* ───────────── 반응형: 태블릿/모바일 ───────────── */
+/* 안내 토스트 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 16px);
+  max-width: calc(100vw - 32px);
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: #0f2a20;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 10px 24px rgba(6, 60, 45, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  z-index: 50;
+}
+.toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ───────────── 반응형: 좁은 데스크톱 ───────────── */
+@media (max-width: 1150px) and (min-width: 1001px) {
+  .funnel { flex-basis: 46px; width: 46px; }
+  .func-badge { margin: 0 38px; }
+  .fn-editor { padding: 18px 10px 12px; }
+}
+
+/* ───────────── 반응형: 태블릿/모바일 (깔때기 세로 회전) ───────────── */
 @media (max-width: 1000px) {
   .stage {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 6px 14px 2px;
+    gap: 10px;
+    padding: 14px 14px 2px;
   }
-  .flow-arrow { height: 26px; font-size: 24px; }
-  .flow-arrow span { transform: rotate(90deg); }
-  .center-col { order: 0; }
+  .center-col { order: 0; gap: 26px; }
+  .func-badge { margin: 0; }
+  .fn-machine { flex-direction: column; align-items: stretch; }
+  .funnel {
+    flex: 0 0 46px;
+    width: 100%;
+    height: 46px;
+  }
+  .funnel .fn-shape-h { display: none; }
+  .funnel .fn-shape-v { display: inline; }
+  .funnel-arrow { transform: translate(-50%, -50%) rotate(90deg); }
+  /* 세로 깔때기에서는 이름표(함수 박스)와 겹치지 않게 넓은 입 쪽에 화살표를 둔다 */
+  .funnel-in .funnel-arrow { top: 26%; }
+  .funnel-out .funnel-arrow { top: 74%; }
+  .fn-box { margin: -6px 0; }
   .history-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guide-notes { grid-template-columns: 1fr; }
   .guide-head { display: none; }
@@ -797,7 +994,8 @@ code {
   .brand-icon { width: 48px; height: 48px; font-size: 26px; border-radius: 14px; }
   .brand-glyph { font-size: 19px; }
   .io-card { padding: 12px; border-radius: 20px; }
-  .fn-box { padding: 12px 12px 14px; border-radius: 22px; }
+  .fn-box { border-radius: 22px; }
+  .fn-editor { padding: 18px 10px 12px; }
   .chip { font-size: 14.5px; padding: 7px 10px; }
   .history-list { grid-template-columns: 1fr; }
   .guide-row { grid-template-columns: 1fr; }
