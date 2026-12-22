@@ -43,9 +43,18 @@
 
     <!-- 가운데: 함수 판정 배지 + 양쪽 깔때기 달린 함수 박스 -->
     <div class="center-col">
-      <div class="func-badge" id="funcBadge" data-status="O" role="status" aria-live="polite">
-        <div class="badge-label" id="badgeLabel">함수 O</div>
-        <div class="badge-reason" id="badgeReason">하나의 입력값 x에 출력값이 딱 1개 나와요.</div>
+      <div class="func-badge" id="funcBadge" data-status="ask" role="status" aria-live="polite">
+        <!-- 기본(생각하기) 상태 — 판정 문구는 아직 내보내지 않는다 -->
+        <div class="badge-ask" id="badgeAsk">
+          <div class="badge-ask-title" id="badgeAskTitle">함수가 맞을까?</div>
+          <button class="badge-check-btn" id="badgeCheckBtn" type="button">확인</button>
+        </div>
+        <!-- 확인을 누른 공개 상태 (또는 규칙/입력값 오류 안내) -->
+        <div class="badge-reveal" id="badgeReveal" hidden>
+          <div class="badge-label" id="badgeLabel"></div>
+          <div class="badge-reason" id="badgeReason" hidden></div>
+          <button class="badge-hide-btn" id="badgeHideBtn" type="button" hidden>다시 가리기</button>
+        </div>
       </div>
 
       <div class="fn-machine">
@@ -155,36 +164,43 @@
     <div id="historyList" class="history-list"></div>
   </section>
 
-  <!-- ───────────── 한글 수식 설명서 ───────────── -->
-  <section class="panel guide-section" id="guide" aria-label="한글 수식 설명서">
-    <div class="section-head">
-      <h2><svg class="sec-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.2c0-.7.5-1.2 1.2-1.2h5.1c1.2 0 2.2.9 2.2 2.1v13.1c0-1.2-1-2.1-2.2-2.1H4.7c-.7 0-1.2-.5-1.2-1.2V5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M20.5 5.2c0-.7-.5-1.2-1.2-1.2h-5.1c-1.2 0-2.2.9-2.2 2.1v13.1c0-1.2 1-2.1 2.2-2.1h5.1c.7 0 1.2-.5 1.2-1.2V5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>한글 수식 설명서</h2>
-      <span class="section-sub">공학 계산기 기호를 한글로 어떻게 쓰는지, 버튼 한 번으로 바로 넣어 볼 수 있어요.</span>
+  <!-- ───────────── 한글 수식 설명서 (기본은 접힘 — 버튼을 누르면 펼침) ───────────── -->
+  <section class="panel guide-section" id="guide" data-open="false" aria-label="한글 수식 설명서">
+    <div class="section-head guide-bar">
+      <h2 class="guide-bar-title">
+        <button class="guide-toggle-btn" id="guideToggleBtn" type="button" aria-expanded="false" aria-controls="guidePanel">
+          <svg class="sec-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.2c0-.7.5-1.2 1.2-1.2h5.1c1.2 0 2.2.9 2.2 2.1v13.1c0-1.2-1-2.1-2.2-2.1H4.7c-.7 0-1.2-.5-1.2-1.2V5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M20.5 5.2c0-.7-.5-1.2-1.2-1.2h-5.1c-1.2 0-2.2.9-2.2 2.1v13.1c0-1.2 1-2.1 2.2-2.1h5.1c.7 0 1.2-.5 1.2-1.2V5.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span id="guideToggleLabel">한글 수식 설명서?</span>
+        </button>
+      </h2>
+      <span class="section-sub" id="guideSub" hidden>공학 계산기 기호를 한글로 어떻게 쓰는지, 버튼 한 번으로 바로 넣어 볼 수 있어요.</span>
     </div>
 
-    <div class="guide-tabs" id="guideTabs" role="tablist" aria-label="설명서 분류"></div>
+    <div class="guide-panel" id="guidePanel" hidden>
+      <div class="guide-tabs" id="guideTabs" role="tablist" aria-label="설명서 분류"></div>
 
-    <div class="guide-head" aria-hidden="true">
-      <div>기호 / 계산기 표기</div>
-      <div>한글 입력 방법</div>
-      <div>예시 규칙 · 결과</div>
-      <div>바로 해보기</div>
-    </div>
-    <div id="guideBody" class="guide-body" role="tabpanel"></div>
+      <div class="guide-head" aria-hidden="true">
+        <div>기호 / 계산기 표기</div>
+        <div>한글 입력 방법</div>
+        <div>예시 규칙 · 결과</div>
+        <div>바로 해보기</div>
+      </div>
+      <div id="guideBody" class="guide-body" role="tabpanel"></div>
 
-    <div class="guide-notes">
-      <div class="note-card">
-        <h3>√ 와 ± — 언제 함수 O, 언제 함수 X인가요?</h3>
-        <p><b>√x (주제곱근, 양의 제곱근)</b>은 0 이상의 값 <b>하나</b>만 나타내요. 그래서 <code>양의 제곱근</code>, <code>sqrt(x)</code>, <code>√x</code>는 출력이 1개 → <b class="o-text">함수 O</b>.</p>
-        <p><b>x의 제곱근</b>을 모두 구하면 <b>+√x, −√x 두 개</b>예요. 이 앱은 <code>루트 씌우기</code>, <code>제곱근</code>, <code>제곱근 구하기</code>, <code>±√x</code>라고 쓰면 ± 두 개로 계산해서 <b class="x-text">함수 X</b>로 보여 줘요.</p>
-      </div>
-      <div class="note-card">
-        <h3>함수는 “모든 입력값”에서 출력이 1개여야 해요</h3>
-        <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 한다는 점도 함께 이야기해 보세요. (예: <code>루트 씌우기</code>는 x=0일 때는 0 하나라 함수 O처럼 보이지만, x=5에서는 ±√5 두 개라 함수가 아니에요!)</p>
-      </div>
-      <div class="note-card">
-        <h3>삼각함수 각도 단위</h3>
-        <p>함수 박스를 눌러 규칙 입력을 열면 오른쪽 위에서 <b>도(°)</b>와 <b>라디안</b>을 바꿀 수 있어요. 기본은 <b>도(°)</b>라서 <code>사인</code> + <code>30</code> → <code>0.5</code>예요.</p>
+      <div class="guide-notes">
+        <div class="note-card">
+          <h3>√ 와 ± — 언제 함수 O, 언제 함수 X인가요?</h3>
+          <p><b>√x (주제곱근, 양의 제곱근)</b>은 0 이상의 값 <b>하나</b>만 나타내요. 그래서 <code>양의 제곱근</code>, <code>sqrt(x)</code>, <code>√x</code>는 출력이 1개 → <b class="o-text">함수 O</b>.</p>
+          <p><b>x의 제곱근</b>을 모두 구하면 <b>+√x, −√x 두 개</b>예요. 이 앱은 <code>루트 씌우기</code>, <code>제곱근</code>, <code>제곱근 구하기</code>, <code>±√x</code>라고 쓰면 ± 두 개로 계산해서 <b class="x-text">함수 X</b>로 보여 줘요.</p>
+        </div>
+        <div class="note-card">
+          <h3>함수는 “모든 입력값”에서 출력이 1개여야 해요</h3>
+          <p>이 앱은 지금 넣은 <b>x값 하나</b>에서 출력이 1개인지로 <b>함수 O / 함수 X</b>를 판단해요. 함수가 되려면 <b>어떤 x를 넣어도</b> 출력이 딱 1개여야 한다는 점도 함께 이야기해 보세요. (예: <code>루트 씌우기</code>는 x=0일 때는 0 하나라 함수 O처럼 보이지만, x=5에서는 ±√5 두 개라 함수가 아니에요!)</p>
+        </div>
+        <div class="note-card">
+          <h3>삼각함수 각도 단위</h3>
+          <p>함수 박스를 눌러 규칙 입력을 열면 오른쪽 위에서 <b>도(°)</b>와 <b>라디안</b>을 바꿀 수 있어요. 기본은 <b>도(°)</b>라서 <code>사인</code> + <code>30</code> → <code>0.5</code>예요.</p>
+        </div>
       </div>
     </div>
   </section>
