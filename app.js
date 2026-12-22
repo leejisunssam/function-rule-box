@@ -1520,6 +1520,19 @@
       const raw = window.localStorage.getItem(STORE_KEY);
       const arr = raw ? JSON.parse(raw) : [];
       history = Array.isArray(arr) ? arr.slice(0, MAX_HISTORY) : [];
+      /* v5.2 이전에 저장된 기록에는 restricted 표시가 없으니 다시 계산해 채워 준다 */
+      let changed = false;
+      for (let i = 0; i < history.length; i++) {
+        const h = history[i];
+        if (!h || h.restricted !== undefined) continue;
+        h.restricted = null;
+        if (h.status === 'O' && !h.symbolic && typeof h.x === 'number') {
+          const r = compute(h.rule, h.x);
+          if (r && r.restricted) h.restricted = r.restricted.set;
+        }
+        changed = true;
+      }
+      if (changed) saveHistory();
     } catch (e) { history = []; }
   }
   function saveHistory() {
