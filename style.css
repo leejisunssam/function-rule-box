@@ -839,6 +839,16 @@ code {
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.out-infinite { max-width: 100%; }
+.out-omit-note {
+  margin-top: 4px;
+  font-size: clamp(13px, 1.25vw, 16px);
+  font-weight: 700;
+  color: #4b5f70;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
 
 /* ───────────── 공통 패널 ───────────── */
 .panel {

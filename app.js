@@ -591,7 +591,6 @@
     const s = String(msg || '');
     if (/0으로 나눌 수 없/.test(s)) return '0으로는 나눌 수 없어요';
     if (/약수/.test(s)) return '약수 구하기에는 양의 정수(1, 2, 3…)만 넣을 수 있어요';
-    if (/배수/.test(s)) return '배수 구하기에는 0이 아닌 정수만 넣을 수 있어요';
     if (/팩토리얼/.test(s)) return '팩토리얼은 0 이상의 정수만 넣을 수 있어요';
     if (/절댓값/.test(s)) return '절댓값 풀기에는 0 이상의 수만 넣을 수 있어요';
     if (/수가 너무 커서/.test(s)) return '수가 너무 커서 계산할 수 없어요';
@@ -737,14 +736,18 @@
       return finalize(outs, null, 'x의 약수', custom);
     }
 
-    /* (4) 배수 */
+    /* (4) 배수 — v5.1: 0·소수·음수·분수 모두 허용
+       · x = 0 → 0 하나뿐이라 함수 O
+       · x ≠ 0 → 1배~5배 5개 + "..." 로 보여 주고 무수히 많아 함수 X */
     if (/^(?:배수|배수구하기|배수를구해|배수를구하기|x의배수|x의배수구하기)$/.test(c)) {
-      if (!Number.isInteger(x) || x === 0) return warnResult('x의 배수 (x, 2x, 3x, …)', '배수 구하기에는 0이 아닌 정수만 넣을 수 있어요');
+      const interp = 'x의 배수 (x, 2x, 3x, …)';
+      if (cleanNum(x) === 0) return finalize([toOutput({ num: 0, exact: null })], null, interp);
       const pv = [1, 2, 3, 4, 5].map(function (k) { return fmt(cleanNum(x * k)); });
       return finalize([], {
-        preview: pv.join(', ') + ', …',
-        reason: '하나의 입력값에 출력값이 무수히 많이 나와요 (' + pv.slice(0, 3).join(', ') + ', …)'
-      }, 'x의 배수 (x, 2x, 3x, …)');
+        preview: pv.join(', ') + ', ...',
+        note: '(계속 값이 나와 모두 나타낼 수 없어 생략함)',
+        reason: '출력값이 무수히 많아 1개로 정해지지 않아요.'
+      }, interp);
     }
 
     /* (5) ~보다 작은 자연수/소수/짝수/홀수 */
@@ -827,8 +830,20 @@
     if (/^(?:약수|약수구하기|약수모두구하기|약수다구하기|약수를구해|약수를구하기|x의약수|x의약수구하기)$/.test(c)) {
       return warnResult('x의 약수', '약수 구하기에는 양의 정수(숫자)만 넣을 수 있어요');
     }
+    /* 배수 구하기 + 문자 x → x, 2x, 3x, 4x, 5x, ... (무수히 많아 함수 X) */
     if (/^(?:배수|배수구하기|배수를구해|배수를구하기|x의배수|x의배수구하기)$/.test(c)) {
-      return warnResult('x의 배수 (x, 2x, 3x, …)', '배수 구하기에는 0이 아닌 정수(숫자)만 넣을 수 있어요');
+      return {
+        ok: true, symbolic: true,
+        outputs: [symOut('x'), symOut('2x'), symOut('3x'), symOut('4x'), symOut('5x')],
+        infinite: {
+          preview: 'x, 2x, 3x, 4x, 5x, ...',
+          note: '(계속 값이 나와 모두 나타낼 수 없어 생략함)',
+          reason: '출력값이 무수히 많아 1개로 정해지지 않아요.'
+        },
+        isFunction: false, status: 'X',
+        reason: '출력값이 무수히 많아 1개로 정해지지 않아요.',
+        interpreted: 'x의 배수 (x, 2x, 3x, …)'
+      };
     }
     if (/^(?:x|\d+(?:\.\d+)?)보다(?:작은|큰)(?:자연수|소수|짝수|홀수|수|정수)$/.test(c)) {
       return warnResult(rule || c, '이 규칙에는 숫자를 넣어 주세요');
@@ -1220,8 +1235,10 @@
       return;
     }
     if (res.infinite) {
-      area.innerHTML = '<div class="out-infinite"><div class="out-seq">' + esc(res.infinite.preview) + '</div>' +
-        '<div class="out-none-sub">무수히 많아요 — 출력값이 1개로 정해지지 않아요</div></div>';
+      let infHtml = '<div class="out-infinite"><div class="out-seq">' + esc(res.infinite.preview) + '</div>';
+      if (res.infinite.note) infHtml += '<div class="out-omit-note">' + esc(res.infinite.note) + '</div>';
+      infHtml += '<div class="out-none-sub">무수히 많아요 — 출력값이 1개로 정해지지 않아요</div></div>';
+      area.innerHTML = infHtml;
       return;
     }
     if (res.outputs.length === 0) {
@@ -1261,6 +1278,13 @@
   function renderSymbolicOutput(res) {
     const area = els.outputArea;
     const hint = '<div class="out-sym-hint">문자 x를 넣어 식으로 표시했어요</div>';
+    if (res.infinite) {
+      let infHtml = '<div class="out-infinite out-sym"><div class="out-seq">' + esc(res.infinite.preview) + '</div>';
+      if (res.infinite.note) infHtml += '<div class="out-omit-note">' + esc(res.infinite.note) + '</div>';
+      infHtml += '</div>' + hint;
+      area.innerHTML = infHtml;
+      return;
+    }
     if (res.outputs.length === 1) {
       const o = res.outputs[0];
       let html = '<div class="out-single out-sym"><div class="out-value out-sym-value">' + esc(o.expr) + '</div>';
@@ -1407,7 +1431,8 @@
       id: 'funcx', name: '함수 X 대표 규칙', rows: [
         { sym: '±x (절댓값이 x인 수)', ko: '절댓값 풀기, 절댓값이 x인 수', rule: '절댓값 풀기', x: '5' },
         { sym: 'x의 약수', ko: '약수 구하기, x의 약수', rule: '약수 구하기', x: '6' },
-        { sym: 'x의 배수', ko: '배수 구하기, x의 배수', rule: '배수 구하기', x: '3' },
+        { sym: 'x의 배수', ko: '배수 구하기, x의 배수 (0·소수·음수·분수 OK)', rule: '배수 구하기', x: '3' },
+        { sym: 'x의 배수 (x = 0)', ko: '배수 구하기 (0은 0 하나뿐 → 함수 O)', rule: '배수 구하기', x: '0' },
         { sym: 'x ± 3', ko: 'x 플러스마이너스 3', rule: 'x 플러스마이너스 3', x: '5' },
         { sym: '±x', ko: '플러스마이너스', rule: '플러스마이너스', x: '3' },
         { sym: '{n < x | n은 자연수}', ko: 'x보다 작은 자연수', rule: 'x보다 작은 자연수', x: '5' },
