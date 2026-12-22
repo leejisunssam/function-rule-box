@@ -64,14 +64,26 @@
           <span class="funnel-arrow">➜</span>
         </div>
 
-        <!-- 가운데: 큰 직사각형 함수 박스 (평소에는 규칙·수식을 숨김) -->
-        <div class="fn-box" id="fnBox" data-editing="false">
-          <div class="fn-nameplate">함수 박스</div>
+        <!-- 가운데: 큰 직사각형 함수 박스 (평소에는 편집창을 닫은 채 규칙 이름·수식만 보여 줌) -->
+        <div class="fn-box" id="fnBox" data-editing="false" data-rule-visible="true">
+          <div class="fn-topbar">
+            <div class="fn-nameplate">함수 박스</div>
+            <button class="rule-vis-toggle" id="ruleVisToggle" type="button" aria-pressed="true" aria-label="규칙 보이기 숨기기">
+              <span class="rvt-eye" aria-hidden="true">👁</span><span class="rvt-label" id="ruleVisLabel">규칙 숨기기</span>
+            </button>
+          </div>
 
-          <button class="fn-closed" id="fnClosed" type="button" aria-expanded="false" aria-controls="fnEditor" aria-label="함수 규칙 보기 또는 입력">
-            <span class="fn-q" aria-hidden="true">?</span>
-            <span class="fn-hint" id="fnClosedHint">눌러서 규칙 입력</span>
-            <span class="fn-status-pill" id="fnClosedPill" data-state="set">규칙 설정됨</span>
+          <button class="fn-closed" id="fnClosed" type="button" aria-expanded="false" aria-controls="fnEditor" aria-label="눌러서 규칙 바꾸기">
+            <span class="fn-closed-view fn-visible-view" id="fnVisibleView" hidden>
+              <span class="fn-rule-name" id="fnRuleName"></span>
+              <span class="fn-formula-badge" id="fnFormulaBadge"></span>
+              <span class="fn-hint fn-hint-sub">눌러서 규칙 바꾸기</span>
+            </span>
+            <span class="fn-closed-view fn-hidden-view" id="fnHiddenView">
+              <span class="fn-q" aria-hidden="true">?</span>
+              <span class="fn-hint" id="fnClosedHint">눌러서 규칙 입력</span>
+              <span class="fn-status-pill" id="fnClosedPill" data-state="set">규칙 설정됨</span>
+            </span>
           </button>
 
           <div class="fn-editor" id="fnEditor" hidden>

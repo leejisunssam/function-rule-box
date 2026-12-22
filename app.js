@@ -1020,12 +1020,24 @@
      11. UI
      ============================================================ */
   const STORE_KEY = 'function-rule-box:history:v1';
+  const SHOW_RULE_KEY = 'frb_show_rule';
   const MAX_HISTORY = 6;
   const els = {};
   let history = [];
   let isEditing = false;
-  let historyRulesShown = false;
+  /* 규칙 보이기 토글 (기본값 ON='1') — 함수 박스와 최근 기록에 함께 적용 */
+  let showRule = true;
   let toastTimer = null;
+
+  function loadShowRule() {
+    try {
+      const v = window.localStorage.getItem(SHOW_RULE_KEY);
+      showRule = v === null ? true : v === '1';
+    } catch (e) { showRule = true; }
+  }
+  function saveShowRule() {
+    try { window.localStorage.setItem(SHOW_RULE_KEY, showRule ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
@@ -1045,25 +1057,69 @@
     return labels.slice(0, 3).join(', ') + ' … (' + labels.length + '개)';
   }
 
-  /* 닫힘 상태(큰 ?)의 안내 문구 — 규칙 이름이나 수식은 절대 드러내지 않는다 */
+  /* 닫힘 상태 표시
+     - 규칙 보이기 ON: 적용된 규칙 이름(크게) + 해석 수식 배지 + "눌러서 규칙 바꾸기"
+     - 규칙 보이기 OFF / 규칙 없음 / 해석 오류: 큰 ? + 안내 (규칙 이름·수식은 DOM에서 비운다) */
   function updateClosedState(res) {
-    if (!els.fnClosedHint) return;
+    if (!els.fnClosed) return;
     const raw = (els.ruleInput.value || '').trim();
+    let r = res;
+    if (!r && raw) r = compute(raw, 0);
+    const canShow = showRule && !!raw && !(r && r.parseError);
+
+    els.fnBox.dataset.ruleVisible = showRule ? 'true' : 'false';
+    els.fnClosed.dataset.mode = canShow ? 'rule' : 'hidden';
+
+    if (canShow) {
+      els.fnRuleName.textContent = raw;
+      els.fnFormulaBadge.textContent = r.interpreted || '—';
+      els.fnHiddenView.hidden = true;
+      els.fnVisibleView.hidden = false;
+      els.fnClosed.setAttribute('aria-label', '적용된 규칙 ' + raw + ' — 눌러서 규칙 바꾸기');
+      return;
+    }
+
+    /* 규칙 숨김(수수께끼 모드): 이름·수식은 DOM에 남기지 않는다 */
+    els.fnRuleName.textContent = '';
+    els.fnFormulaBadge.textContent = '';
+    els.fnVisibleView.hidden = true;
+    els.fnHiddenView.hidden = false;
+
     const hint = els.fnClosedHint;
     const pill = els.fnClosedPill;
     if (!raw) {
       hint.textContent = '눌러서 규칙 입력';
       pill.textContent = '규칙 없음';
       pill.dataset.state = 'empty';
-    } else if (res && res.parseError) {
+      els.fnClosed.setAttribute('aria-label', '함수 규칙 입력');
+    } else if (r && r.parseError) {
       hint.textContent = '눌러서 규칙 고치기';
       pill.textContent = '규칙 확인 필요';
       pill.dataset.state = 'error';
+      els.fnClosed.setAttribute('aria-label', '규칙 확인 필요 — 눌러서 규칙 고치기');
     } else {
-      hint.textContent = '눌러서 규칙 보기 · 바꾸기';
+      hint.textContent = '규칙 숨겨짐 · 눌러서 바꾸기';
       pill.textContent = '규칙 설정됨';
       pill.dataset.state = 'set';
+      els.fnClosed.setAttribute('aria-label', '규칙 숨겨짐 — 눌러서 규칙 바꾸기');
     }
+  }
+
+  /* 규칙 보이기 / 숨기기 토글 — 버튼·최근 기록·함수 박스 표시를 한 상태로 맞춘다 */
+  function setShowRule(on) {
+    showRule = !!on;
+    saveShowRule();
+    if (els.ruleVisToggle) {
+      els.ruleVisToggle.setAttribute('aria-pressed', showRule ? 'true' : 'false');
+      els.ruleVisToggle.setAttribute('aria-label', showRule ? '규칙 숨기기' : '규칙 보이기');
+    }
+    if (els.ruleVisLabel) els.ruleVisLabel.textContent = showRule ? '규칙 숨기기' : '규칙 보이기';
+    if (els.toggleHistoryRules) {
+      els.toggleHistoryRules.textContent = showRule ? '규칙 숨기기' : '규칙 보기';
+      els.toggleHistoryRules.setAttribute('aria-pressed', showRule ? 'true' : 'false');
+    }
+    renderHistory();
+    runCalc(false);
   }
 
   function renderBadge(res, xValue) {
@@ -1218,8 +1274,8 @@
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
       const cls = h.status === 'O' ? 'is-o' : 'is-x';
-      /* 규칙 텍스트는 기본 숨김 — 스포일러 방지 (필요할 때 '규칙 보기'로 확인) */
-      const ruleHtml = historyRulesShown
+      /* 규칙 텍스트는 「규칙 보이기/숨기기」 토글을 따른다 (OFF면 스포일러 방지로 가림) */
+      const ruleHtml = showRule
         ? '<span class="hist-rule">' + esc(h.rule) + '</span>'
         : '<span class="hist-rule is-masked" aria-label="규칙 숨김">••• <em>규칙 숨김</em></span>';
       html += '<button type="button" class="history-item" data-index="' + i + '" title="눌러서 이 계산을 다시 불러오기">' +
@@ -1436,20 +1492,24 @@
       els.ruleInput.value = b.dataset.rule;
       els.xInput.value = b.dataset.x;
       runCalc(true);
-      /* 설명서에서 넣어도 박스는 닫힌(숨김) 상태 유지 — 규칙은 박스를 눌러 확인 */
+      /* 설명서에서 넣어도 편집창은 닫힌 상태 유지 — 박스 표시는 현재 토글 상태(보이기/숨기기)를 따른다 */
       if (isEditing) closeEditor({ focusClosed: false });
-      showToast('규칙이 적용됐어요! 박스를 누르면 확인할 수 있어요');
+      showToast(showRule ? '규칙이 적용됐어요!' : '규칙이 적용됐어요! 박스를 누르면 확인할 수 있어요');
       if (els.stage && els.stage.scrollIntoView) {
         els.stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
 
+    if (els.ruleVisToggle) {
+      els.ruleVisToggle.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        setShowRule(!showRule);
+      });
+    }
+
     if (els.toggleHistoryRules) {
       els.toggleHistoryRules.addEventListener('click', function () {
-        historyRulesShown = !historyRulesShown;
-        els.toggleHistoryRules.textContent = historyRulesShown ? '규칙 숨기기' : '규칙 보기';
-        els.toggleHistoryRules.setAttribute('aria-pressed', historyRulesShown ? 'true' : 'false');
-        renderHistory();
+        setShowRule(!showRule);
       });
     }
 
@@ -1479,6 +1539,12 @@
     els.fnClosed = document.getElementById('fnClosed');
     els.fnClosedHint = document.getElementById('fnClosedHint');
     els.fnClosedPill = document.getElementById('fnClosedPill');
+    els.fnVisibleView = document.getElementById('fnVisibleView');
+    els.fnHiddenView = document.getElementById('fnHiddenView');
+    els.fnRuleName = document.getElementById('fnRuleName');
+    els.fnFormulaBadge = document.getElementById('fnFormulaBadge');
+    els.ruleVisToggle = document.getElementById('ruleVisToggle');
+    els.ruleVisLabel = document.getElementById('ruleVisLabel');
     els.fnEditor = document.getElementById('fnEditor');
     els.xChips = document.getElementById('xChips');
     els.ruleChips = document.getElementById('ruleChips');
@@ -1497,10 +1563,21 @@
     if (fy) fy.textContent = String(new Date().getFullYear());
 
     loadHistory();
+    loadShowRule();
     buildGuideTabs();
     renderGuideBody();
-    renderHistory();
     bindEvents();
+    /* 저장된 토글 상태를 버튼·기록·박스에 먼저 반영한 뒤 첫 계산 */
+    if (els.ruleVisToggle) {
+      els.ruleVisToggle.setAttribute('aria-pressed', showRule ? 'true' : 'false');
+      els.ruleVisToggle.setAttribute('aria-label', showRule ? '규칙 숨기기' : '규칙 보이기');
+    }
+    if (els.ruleVisLabel) els.ruleVisLabel.textContent = showRule ? '규칙 숨기기' : '규칙 보이기';
+    if (els.toggleHistoryRules) {
+      els.toggleHistoryRules.textContent = showRule ? '규칙 숨기기' : '규칙 보기';
+      els.toggleHistoryRules.setAttribute('aria-pressed', showRule ? 'true' : 'false');
+    }
+    renderHistory();
     runCalc(false);
   }
 
@@ -1509,7 +1586,8 @@
     compute: compute,
     parseInputValue: parseInputValue,
     getAngleMode: function () { return angleMode; },
-    setAngleMode: function (m) { angleMode = m === 'rad' ? 'rad' : 'deg'; }
+    setAngleMode: function (m) { angleMode = m === 'rad' ? 'rad' : 'deg'; },
+    isRuleVisible: function () { return showRule; }
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
